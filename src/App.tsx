@@ -3,6 +3,7 @@ import { Canvas, KIND_COLOR, type DocApi, type Tool } from './Canvas'
 import { deleteJoint, disconnectJoint, emptyDoc, withJoints, type Doc } from './doc'
 import { JOINT_KINDS, isPosed, resetPose, setKind, type JointKind } from './kinematics/skeleton'
 import { Scene } from './render/scene'
+import { segmentPerson, splitByBones } from './segmentation/auto'
 
 const MAX_SIDE = 2560
 const HISTORY_LIMIT = 100
@@ -56,6 +57,7 @@ export function App() {
   const [fitToken, setFitToken] = useState(0)
   const [exportCanvas, setExportCanvas] = useState<HTMLCanvasElement | null>(null)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const doc = hist.present
 
@@ -97,6 +99,25 @@ export function App() {
     // Rig and region editing happen in the rest pose.
     if (t !== 'select' && isPosed(doc.joints)) api.apply(withJoints(doc, resetPose(doc.joints)))
     setTool(t)
+  }
+
+  const autoRegions = async () => {
+    if (!scene) return
+    setBusy(true)
+    setError('')
+    try {
+      const person = await segmentPerson(scene.image)
+      const masks = splitByBones(person, scene.width, scene.height, doc.joints)
+      if (!Object.keys(masks).length) setError('No person found near the bones. Check joint placement.')
+      else {
+        api.apply({ ...doc, masks })
+        setShowRegions(true)
+      }
+    } catch (e) {
+      setError(`Auto regions failed: ${e instanceof Error ? e.message : e}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const removeSelected = () => selected !== null && (api.apply(deleteJoint(doc, selected)), setSelected(null))
@@ -145,6 +166,9 @@ export function App() {
         <button disabled={!hist.past.length} onClick={undo}>Undo</button>
         <button disabled={!hist.future.length} onClick={redo}>Redo</button>
         <button disabled={!isPosed(doc.joints)} onClick={() => api.apply(withJoints(doc, resetPose(doc.joints)))}>Reset pose</button>
+        <button disabled={!scene || busy || !doc.joints.some((j) => j.parent !== null)} onClick={autoRegions}>
+          {busy ? 'Segmenting…' : 'Auto regions'}
+        </button>
         <button disabled={!doc.joints.length} onClick={() => { api.apply(emptyDoc); setSelected(null) }}>Clear skeleton</button>
         <button disabled={!scene} onClick={() => setFitToken((n) => n + 1)}>Fit view</button>
         <button

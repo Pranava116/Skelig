@@ -23,6 +23,7 @@ The image only moves once the skeleton has bones and each bone has a painted reg
 2. **Joint tool**: click the image to place joints (for example shoulder, elbow, wrist). The joint type advances automatically; change it in the side panel. Drag an existing joint to reposition it.
 3. **Bone tool**: click a parent joint, then its child joint to connect them. Connect shoulder to elbow and elbow to wrist. The first joint of a chain is the root and stays fixed when posing.
 4. **Brush / Polygon tool**: select a bone by clicking its child joint in the side-panel list (the elbow selects the upper arm, the wrist selects the forearm). Paint or outline the body part that bone controls. Hold Alt, or tick "Erase mode", to remove area. Turn on "Show regions" to check coverage.
+   Shortcut: **Auto regions** (toolbar) segments the person (local MediaPipe selfie model) and splits it among the bones by nearest distance. Refine with brush/polygon.
 5. **Select / Pose tool**: drag a joint. Dragging the wrist solves the elbow position with two-link IK while the shoulder stays put, and the painted regions deform.
 6. **Export**: opens a preview, then downloads a PNG.
 
