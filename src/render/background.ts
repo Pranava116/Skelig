@@ -4,11 +4,25 @@ const MAX_SMALL = 256
 const ITERATIONS = 400
 const DILATE = 3
 
-function canvas(w: number, h: number) {
+export function canvas(w: number, h: number) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
   return c
+}
+
+/** Union of all masks as an alpha canvas, dilated to swallow edge halos. */
+export function dilatedUnion(w: number, h: number, masks: Mask[]): HTMLCanvasElement {
+  const union = canvas(w, h)
+  const uctx = union.getContext('2d')!
+  const ud = uctx.createImageData(w, h)
+  for (const m of masks) for (let i = 0; i < m.length; i++) if (m[i]) ud.data[i * 4 + 3] = 255
+  uctx.putImageData(ud, 0, 0)
+  const dil = canvas(w, h)
+  const dctx = dil.getContext('2d')!
+  for (let dy = -DILATE; dy <= DILATE; dy += DILATE)
+    for (let dx = -DILATE; dx <= DILATE; dx += DILATE) dctx.drawImage(union, dx, dy)
+  return dil
 }
 
 /**
@@ -24,18 +38,7 @@ export function fillBackground(img: HTMLCanvasElement, masks: Mask[]): HTMLCanva
   octx.drawImage(img, 0, 0)
   if (!masks.length) return out
 
-  // Union mask at full res, as an alpha canvas.
-  const union = canvas(w, h)
-  const uctx = union.getContext('2d')!
-  const ud = uctx.createImageData(w, h)
-  for (const m of masks) for (let i = 0; i < m.length; i++) if (m[i]) ud.data[i * 4 + 3] = 255
-  uctx.putImageData(ud, 0, 0)
-
-  // Dilate to swallow edge halos.
-  const dil = canvas(w, h)
-  const dctx = dil.getContext('2d')!
-  for (let dy = -DILATE; dy <= DILATE; dy += DILATE)
-    for (let dx = -DILATE; dx <= DILATE; dx += DILATE) dctx.drawImage(union, dx, dy)
+  const dil = dilatedUnion(w, h, masks)
 
   // Small-scale diffusion fill.
   const s = Math.min(1, MAX_SMALL / Math.max(w, h))

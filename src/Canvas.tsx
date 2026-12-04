@@ -389,6 +389,13 @@ export function Canvas(props: Props) {
 
   useEffect(fit, [props.scene, props.fitToken])
   useEffect(() => {
+    const scene = props.scene
+    scene.onUpdate = schedule
+    return () => {
+      scene.onUpdate = null
+    }
+  }, [props.scene])
+  useEffect(() => {
     polygon.current = []
     pending.current = null
   }, [props.tool, props.selected === null])

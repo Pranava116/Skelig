@@ -2,6 +2,7 @@ import { byId, computePose, isPosed, type Joint, type Vec } from '../kinematics/
 import type { Doc } from '../doc'
 import type { Mask } from '../segmentation/mask'
 import { fillBackground } from './background'
+import { inpaintBackground } from './inpaint'
 
 const K = 4 // max bones influencing a vertex
 const TARGET_TRIS = 1400
@@ -180,6 +181,10 @@ export class Scene {
   readonly height: number
   private bg: HTMLCanvasElement | null = null
   private bgKey = ''
+  /** Called when an async background upgrade (MI-GAN) lands, so the view can redraw. */
+  onUpdate: (() => void) | null = null
+  private inpainting = false
+  private latestMasks: Mask[] = []
   private meshes: Mesh[] = []
   private meshKey = ''
 
@@ -188,12 +193,33 @@ export class Scene {
     this.height = image.height
   }
 
+  /** Replace the cheap diffusion fill with MI-GAN once ready; keeps the cheap fill on failure. Latest masks win. */
+  private upgradeBackground(masks: Mask[], key: string) {
+    if (this.inpainting) return
+    this.inpainting = true
+    inpaintBackground(this.image, masks)
+      .then((bg) => {
+        if (this.bgKey === key) {
+          this.bg = bg
+          this.onUpdate?.()
+        }
+      })
+      .catch((e) => console.warn('MI-GAN inpainting failed, using diffusion fill', e))
+      .finally(() => {
+        this.inpainting = false
+        if (this.bgKey !== key) this.upgradeBackground(this.latestMasks, this.bgKey)
+      })
+  }
+
   private sync(doc: Doc) {
     const entries = Object.entries(doc.masks).map(([k, m]) => [Number(k), m] as const)
     const maskKey = entries.map(([k, m]) => `${k}:${maskId(m)}`).join()
     if (maskKey !== this.bgKey) {
-      this.bg = fillBackground(this.image, entries.map(([, m]) => m))
+      const masks = entries.map(([, m]) => m)
+      this.bg = fillBackground(this.image, masks)
       this.bgKey = maskKey
+      this.latestMasks = masks
+      this.upgradeBackground(masks, maskKey)
     }
     const rigKey = maskKey + '|' + doc.joints.map((j) => `${j.id}:${j.parent}:${j.rest.x},${j.rest.y}`).join(';')
     if (rigKey !== this.meshKey) {
